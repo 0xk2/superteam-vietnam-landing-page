@@ -300,6 +300,38 @@ html{scroll-behavior:auto}
 @media (max-width: 900px){.rs-pithead{grid-template-columns:minmax(0,1fr)}.rs-pithead img{justify-self:center !important;max-width:280px !important}}
 </style>
 
+    <style>
+      /* The dock appears through a scroll-driven animation; where that is missing
+         (Firefox, older Safari) the page script's rto-docked class shows it. */
+      @supports not (animation-timeline: scroll()) {
+        .rto-dock{transform:translateY(16px);transition:opacity .3s ease,transform .3s ease,visibility .3s}
+        .rto-docked .rto-dock{visibility:visible;opacity:1;transform:none}
+      }
+      .rto-dock>span>span{white-space:nowrap}
+      @media (max-width: 760px) {
+        /* Phones: the dock spans the screen and the lap HUD sits above it. */
+        .rto-dock{left:12px;right:12px;width:auto;padding-left:16px}
+        .rto-hud{transition:bottom .3s ease}
+        .rto-docked .rto-hud{bottom:80px}
+        footer{padding-bottom:150px !important}
+        footer nav a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+      }
+      @media (max-width: 760px), (pointer: coarse) {
+        /* SVG blur filters and the mask on a road thousands of pixels tall are redrawn on
+           the CPU as the page scrolls, which stutters on phones: draw the road without them. */
+        .rto-road path,.rto-road g{filter:none !important;mask:none !important}
+        .sn-patch1,.sn-patch2{display:none}
+        .sn-bank{opacity:0.7}
+        .rto-hud{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(13,31,61,0.95)}
+      }
+      @media (max-width: 420px) {
+        .rto-hdr{gap:12px !important;padding-left:16px !important;padding-right:16px !important}
+        .rto-hdr .rto-btn{padding:0 12px !important;letter-spacing:0.06em !important}
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .rto-dock,.rto-hud{transition:none}
+      }
+    </style>
   </head>
   <body>
 <div style="font-family: 'Adventor', 'Be Vietnam Pro', system-ui, sans-serif; color: #0d1f3d; background: #eef3fa; line-height: 1.6; font-size: 17px; min-width: 0; overflow-x: clip" data-document-role="page" data-label="SNOW ROAD · Race to Olympia">
@@ -544,7 +576,12 @@ html{scroll-behavior:auto}
         tick()
         setInterval(tick, 1000)
 
-        var lut = null, roadKey = '', frames = 0, lapShown = 0
+        var lut = null, roadKey = '', pendingKey = '', pendingAt = 0, lastSig = '', lapShown = 0
+        var root = doc.documentElement
+        // Text and images that finish loading can move content without resizing the course.
+        var redraw = function () { roadKey = ''; pendingAt = 0 }
+        if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(redraw)
+        window.addEventListener('load', redraw)
 
         function buildRoad(course, svg, W, H) {
           var cr = course.getBoundingClientRect()
@@ -598,12 +635,19 @@ html{scroll-behavior:auto}
           if (P[P.length - 1][1] < H) P.push([W / 2, H])
           var f = function (v) { return v.toFixed(1) }
           var d = 'M' + f(P[0][0]) + ' ' + f(P[0][1])
+          // The car's lookup table comes straight from these curves: asking the browser
+          // with getPointAtLength took about half a second on a slow phone.
+          var table = [[P[0][0], P[0][1]]]
           for (var i = 0; i < P.length - 1; i++) {
             var p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)]
             var c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6
             var c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6
             c1y = Math.min(Math.max(c1y, p1[1]), p2[1]); c2y = Math.min(Math.max(c2y, p1[1]), p2[1])
             d += ' C' + f(c1x) + ' ' + f(c1y) + ' ' + f(c2x) + ' ' + f(c2y) + ' ' + f(p2[0]) + ' ' + f(p2[1])
+            for (var sIdx = 1; sIdx <= 12; sIdx++) {
+              var u = sIdx / 12, v = 1 - u, w0 = v * v * v, w1 = 3 * v * v * u, w2 = 3 * v * u * u, w3 = u * u * u
+              table.push([w0 * p1[0] + w1 * c1x + w2 * c2x + w3 * p2[0], w0 * p1[1] + w1 * c1y + w2 * c2y + w3 * p2[1]])
+            }
           }
           svg.setAttribute('viewBox', '0 0 ' + W.toFixed(1) + ' ' + H.toFixed(1))
           svg.querySelectorAll('path').forEach(function (p) { p.setAttribute('d', d) })
@@ -611,19 +655,28 @@ html{scroll-behavior:auto}
           if (mr && rect) {
             [mr, rect].forEach(function (el) { el.setAttribute('x', -200); el.setAttribute('y', 0); el.setAttribute('width', W + 400); el.setAttribute('height', H) })
           }
-          var total = asph.getTotalLength(), n = 900
-          lut = []
-          for (i = 0; i <= n; i++) { var pt = asph.getPointAtLength(total * i / n); lut.push([pt.x, pt.y]) }
+          lut = table
         }
 
-        function frame() {
+        function frame(now) {
           var course = q('.rto-course'), car = q('.rto-car'), svg = q('.rto-road')
-          var vh = window.innerHeight || doc.documentElement.clientHeight
+          var vh = window.innerHeight || root.clientHeight
+          var scrollY = window.scrollY || 0
+          var r = course ? course.getBoundingClientRect() : null
+          var W = r ? r.width : 0, H = r ? r.height : 0
+          var key = Math.round(W) + 'x' + Math.round(H)
+          // Drawing the road is expensive (hundreds of ms on a slow phone), so redraw only
+          // when the course size changes, once it has held still for 250ms.
+          if (course && car && svg && W > 0 && H > 0 && key !== roadKey) {
+            if (key !== pendingKey) { pendingKey = key; pendingAt = now }
+            if (!lut || now - pendingAt >= 250) { roadKey = key; buildRoad(course, svg, W, H); lastSig = '' }
+          }
+          // Nothing below changes unless the page scrolled or resized.
+          var sig = key + '|' + scrollY + '|' + vh + '|' + roadKey
+          if (sig === lastSig) return
+          lastSig = sig
+          root.classList.toggle('rto-docked', scrollY > 800)
           if (course && car && svg) {
-            var r = course.getBoundingClientRect(), W = r.width, H = r.height
-            frames++
-            var key = Math.round(W) + 'x' + Math.round(H)
-            if (W > 0 && H > 0 && (key !== roadKey || frames % 120 === 0)) { roadKey = key; buildRoad(course, svg, W, H) }
             if (lut && W > 0 && H > 0) {
               var target = Math.min(Math.max(vh * 0.42 - r.top, 0), H)
               var lo = 0, hi = lut.length - 1
@@ -654,7 +707,7 @@ html{scroll-behavior:auto}
             fill.style.transform = 'scaleX(' + Math.min(1, Math.max(0, (window.scrollY || se.scrollTop || 0) / max)).toFixed(4) + ')'
           }
         }
-        function loop() { try { frame() } catch (e) {} requestAnimationFrame(loop) }
+        function loop(now) { try { frame(now) } catch (e) {} requestAnimationFrame(loop) }
         requestAnimationFrame(loop)
       })()
     </script>
