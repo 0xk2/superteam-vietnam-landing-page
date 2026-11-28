@@ -96,8 +96,14 @@ for uuid, alt, after in img_tags(t):
     words = re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', after))).strip().split(' ')[:3]
     if not alt and words and words[0]:
         names.setdefault(uuid, 'img/icon-' + slug(' '.join(words)))
+# Fallback names and tie-breaks use the file's content, so a new export of the same
+# design keeps the same file names.
+import hashlib
+def content_id(u):
+    return hashlib.md5(open(os.path.join(src, 'assets', assets[u]), 'rb').read()).hexdigest()
+
 for uuid, _, _ in img_tags(t):
-    names.setdefault(uuid, 'img/asset-' + uuid[:8])
+    names.setdefault(uuid, 'img/asset-' + content_id(uuid)[:8])
 # Backgrounds set in CSS (url("…")): the hero's is the first in the #top section.
 top = re.search(r'<section id="top"[^>]*>', t)
 if top:
@@ -106,12 +112,12 @@ if top:
         names.setdefault(m.group(0), 'img/hero-background')
 for uuid in UU.findall(t):
     if uuid in assets and not assets[uuid].endswith(('.js', '.css')):
-        names.setdefault(uuid, 'img/background-' + uuid[:8])
+        names.setdefault(uuid, 'img/background-' + content_id(uuid)[:8])
 
 taken = {}
-for uuid, name in sorted(names.items()):
+for uuid, name in sorted(names.items(), key=lambda kv: (kv[1], content_id(kv[0]) if kv[0] in assets else kv[0])):
     if name in taken.values():
-        names[uuid] = name + '-' + uuid[:4]
+        names[uuid] = name + '-' + (content_id(uuid) if uuid in assets else uuid)[:4]
     taken[uuid] = names[uuid]
 
 pub = os.path.join(repo, 'public', 'winter-challenge')
@@ -276,13 +282,21 @@ PAGE_JS = r"""
           var k1 = N - 1
           while (k1 > 0 && need[k1] <= W * 0.5) k1--
           var e1 = Math.max(4, Math.min(2 * R, N - 1 - k1))
+          // Narrow screens: the road starts in the middle, under the hero, and eases out to the side.
+          var e0 = 0
+          if (W < 900) {
+            var k0 = 0
+            while (k0 < N - 1 && need[k0] <= W * 0.5) k0++
+            e0 = Math.max(6, Math.min(2 * R, k0))
+            for (k = 0; k <= e0; k++) { var t0 = k / e0, ee = t0 * t0 * (3 - 2 * t0); sm[k] = W / 2 + (sm[k] - W / 2) * ee }
+          }
           var flag = course.querySelector('.rto-flag')
-          if (flag) flag.style.left = Math.min(sm[0], W - 80).toFixed(1) + 'px'
+          if (flag) flag.style.left = (e0 ? W / 2 : Math.min(sm[0], W - 80)).toFixed(1) + 'px'
           for (k = 0; k <= e1; k++) { var t = k / e1, e = t * t * (3 - 2 * t), kk = N - 1 - k; sm[kk] = W / 2 + (sm[kk] - W / 2) * e }
           for (k = 0; k < N; k++) sm[k] = Math.max(sm[k], need[k])
           var gap = Math.max(6, Math.round(R / 3))
           var P = []
-          for (k = 0; k < N; k += (k > N - 1 - e1) ? Math.max(3, Math.round(gap / 2)) : gap) P.push([sm[k], Math.min(k * step, H)])
+          for (k = 0; k < N; k += (k > N - 1 - e1 || k < e0) ? Math.max(3, Math.round(gap / 2)) : gap) P.push([sm[k], Math.min(k * step, H)])
           if (P[P.length - 1][1] < H) P.push([W / 2, H])
           var f = function (v) { return v.toFixed(1) }
           var d = 'M' + f(P[0][0]) + ' ' + f(P[0][1])
