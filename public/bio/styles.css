@@ -1,0 +1,86 @@
+:root {
+  color-scheme: light;
+  --ink: #221933;
+  --muted: #665a75;
+  --line: #e7dfef;
+  --purple: #5426a4;
+  --purple-hover: #6432b8;
+  --wash: #f5effc;
+  font-family: Poppins, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; color: var(--ink); background: #f7f5fb; line-height: 1.45; }
+.wrap {
+  width: min(100% - 1.5rem, 35rem);
+  margin: clamp(.75rem, 5vw, 3rem) auto;
+  padding: clamp(1rem, 5vw, 2rem);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 1.4rem;
+  box-shadow: 0 10px 35px rgb(46 24 80 / .07);
+}
+.profile { display: grid; justify-items: center; gap: .6rem; margin: .3rem 0 1.55rem; text-align: center; }
+.profile h1 { margin: 0; font-size: clamp(1.35rem, 5vw, 1.7rem); font-weight: 600; letter-spacing: -.04em; }
+.logo { display: block; border-radius: .55rem; }
+.cards { display: grid; gap: .65rem; }
+.card {
+  display: flex; align-items: center; gap: .85rem; min-height: 3.5rem;
+  padding: .6rem .85rem; border: 1px solid var(--line); border-radius: .8rem;
+  color: var(--ink); background: #faf8fd; text-decoration: none;
+  transition: transform .14s ease, border-color .14s ease, background-color .14s ease, box-shadow .14s ease;
+}
+.card[data-link="learn-solana"] { min-height: 4.25rem; border-color: #dccbed; background: var(--wash); }
+.card[data-link="learn-solana"] .card-label { color: #42217d; }
+.card.featured { color: #fff; border-color: var(--purple); background: var(--purple); }
+.card-copy { display: grid; gap: .1rem; min-width: 0; }
+.card-label { font-size: .9375rem; font-weight: 600; }
+.card-detail { color: var(--muted); font-size: .8125rem; }
+.icon { display: block; width: 2rem; height: 2rem; flex: 0 0 auto; padding: .42rem; background: #7351aa; border-radius: .55rem; }
+.card.featured .icon { background: rgb(255 255 255 / .18); }
+@media (hover: hover) {
+  .card:hover { transform: translateY(-2px); border-color: #ae95d0; background: #f5eefc; box-shadow: 0 4px 14px rgb(62 35 106 / .12); }
+  .card[data-link="learn-solana"]:hover { border-color: #ae95d0; background: #eee2f9; }
+  .card.featured:hover { border-color: var(--purple-hover); background: var(--purple-hover); }
+}
+.card:active { transform: translateY(1px); box-shadow: none; }
+:focus-visible { outline: 2px solid var(--purple); outline-offset: 3px; }
+.contacts { margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.contacts h2 { margin: 0; font-size: 1.0625rem; }
+.contact-list { display: grid; gap: .65rem; margin: .65rem 0 0; padding: 0; list-style: none; }
+.contact {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem .8rem;
+  padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .8rem;
+}
+.contact:last-child > :first-child { flex-basis: 100%; }
+.contact h3 { margin: 0; font-size: .9375rem; font-weight: 600; }
+.contact p { margin: .1rem 0 0; color: var(--muted); font-size: .8125rem; }
+.contact-links { display: flex; flex-wrap: wrap; gap: .35rem; }
+.contact-links a {
+  display: grid; place-items: center; width: 2.75rem; height: 2.75rem;
+  border: 1px solid var(--line); border-radius: .65rem;
+  background: var(--wash); color: var(--purple); text-decoration: none;
+}
+.contact-links img { display: block; }
+.contact-links a:hover, .contact-links a:active { border-color: #ae95d0; background: #e9ddf8; }
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+  .card:hover, .card:active { transform: none; }
+}
+.newsletter { margin-top: 1.5rem; }
+form { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+input, button { font: inherit; padding: .5rem; border: 1px solid var(--line); border-radius: .5rem; }
+button { cursor: pointer; }
+@media (max-width: 30rem) {
+  .wrap {
+    width: auto;
+    margin: .625rem auto;
+    margin-inline: max(.625rem, env(safe-area-inset-left)) max(.625rem, env(safe-area-inset-right));
+    padding: .875rem;
+  }
+  .profile { margin-bottom: 1.15rem; }
+  .card { gap: .65rem; min-height: 3.375rem; padding-inline: .7rem; }
+  .card[data-link="learn-solana"] { min-height: 3.875rem; }
+  .card-detail, .contact p { font-size: .875rem; }
+  .contact-links { gap: .5rem; }
+  input[type="email"] { min-width: 0; max-width: 100%; font-size: 1rem; }
+}
